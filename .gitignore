@@ -1,0 +1,12 @@
+# Generated output from the current TRSE program
+/main.asm
+/main.prg
+/main.sym
+/main.lbl
+/main.map
+
+# Editor and operating system temporary files
+*~
+*.bak
+.DS_Store
+Thumbs.db
