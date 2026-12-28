@@ -1,0 +1,39 @@
+unit Ticker;
+@use "screen/screen"
+@use "system/memory"
+var
+	scrollVal : byte=0;
+	textPointer : ^byte;
+	text : cstring = ("                                        ",
+					"THIS IS A SAMPLE SCROLLER TEXT",
+					"                                        ");
+	const ypos : byte = 24;
+	ptr : ^byte;
+
+// Copy the current text window to the ticker row.
+procedure PrintText();
+begin
+	ptr := #Screen::screen0 + ypos*Screen::width;
+	Memory::Copy(textPointer, ptr, Screen::width-1);
+end;
+
+// Advance one pixel, moving the text window after every eight pixels.
+procedure UpdateScrollAndText();
+begin
+	if (scrollVal=0) then
+	begin
+		scrollVal:=7;
+		textPointer+=1;
+		if (textPointer[39]=0) then textPointer:=#text;
+		PrintText();
+	end
+	else dec(scrollVal);
+end;
+
+procedure Init();
+begin
+	Memory::Fill(#Screen::color + ypos*Screen::width,yellow,0);
+	textPointer:=#text;
+end;
+
+end.

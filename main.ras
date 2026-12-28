@@ -2,51 +2,12 @@ program TRSENARF;
 @use "screen/screen"
 @use "system/memory"
 @use "clock"
+@use "ticker"
 var
-	scrollVal : byte=0;
-	textPointer : ^byte;
-	text : cstring = ("                                        ",
-					"THIS IS A SAMPLE SCROLLER TEXT",
-					 "                                        ");
 	const kernal : byte = 1;
 	
-// Position of scroller
-	const ypos : byte = 24;
 // Position of scroller raster line
 	const yposRaster:byte=$F1;
-
-	ptr : ^byte;
-
-/*
-  The following method just copes the current contents of textPointer to screenmemory
-*/
-procedure PrintText();
-begin
-	ptr := #Screen::screen0 + ypos*Screen::width;
-	Memory::Copy(textPointer, ptr, Screen::width-1);
-end;
-
-/*
- 	The following method decreases the scroll value. If the value is zero, then
- 	the scroll value is reset to 7, the text pointer is increased and a new
- 	text is printed to the screen. 
-*/
-procedure UpdateScrollAndText();
-begin
-	// Scroll has looped 8 pixels
-	if (scrollVal=0) then 
-	begin
-		// Reset scroll value
-		scrollVal:=7; 
-		// Increase text pointer
-		textPointer+=1;
-		// Reset scroller text if string termination "0" is encountered
-		if (textPointer[39]=0) then textPointer:=#text;
-		// Print new string to the screen
-		PrintText();			
-	end
-	else dec(scrollVal);
-end;
 
 // Forward declare "Bottom"
 
@@ -61,7 +22,7 @@ begin
 	Screen::Scrollx(0); // make sure that everythingin the "TOP" layer doesn't scroll
 	RasterIRQ(Bottom(),yposRaster,kernal); // bottom os referenced here, so it needs to be forward declared
 	// Update text and etc from the "Top" layer
-	UpdateScrollAndText();		
+	Ticker::UpdateScrollAndText();
 	Clock::UpdateClock();
 	CloseIRQ();
 end;
@@ -77,7 +38,7 @@ begin
 	Screen::border:=black;
 	Screen::background:=blue;
 	// Scroll here!
-	Screen::Scrollx(scrollVal);
+	Screen::Scrollx(Ticker::scrollVal);
 	
 	RasterIRQ(Top(),$00,kernal);
 	CloseIRQ();
@@ -91,8 +52,7 @@ begin
 	Screen::Clear(#Screen::screen0, key_space);
 	// Fill the upper screen color ram with black
 	Memory::Fill(#Screen::color, white, 0);
-	// Fill the scroll area with light red
-	Memory::Fill(#Screen::color + ypos*Screen::width,yellow,0);
+	Ticker::Init();
 	
 	// Print some static text
 	Screen::PrintString("THIS TEXT IS STATIONARY", 8,2,#Screen::Screen0);
@@ -105,8 +65,6 @@ end;
 
 begin
 	InitScreen();
-	// Let the text pointer point to the actual text
-	textPointer:=#text;
 	// Start the raster chain!
 	StartRasterChain(Top(), 0,kernal);
 	Loop(); 
