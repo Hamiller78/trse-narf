@@ -1,7 +1,174 @@
-program C64Project;
+program TRSENARF;
+@use "screen/screen"
+@use "system/memory"
 var
-	i : byte=0;
+	scrollVal : byte=0;
+	clockFrames : byte=0;
+	// Starting time: 14:53:33
+	clockHoursTens : byte=1;
+	clockHoursOnes : byte=4;
+	clockMinutesTens : byte=5;
+	clockMinutesOnes : byte=3;
+	clockSecondsTens : byte=3;
+	clockSecondsOnes : byte=3;
+	clockScreen : ^byte;
+	textPointer : ^byte;
+	text : cstring = ("                                        ",
+					"THIS IS A SAMPLE SCROLLER TEXT",
+					 "                                        ");
+	const kernal : byte = 1;
+	const framesPerSecond : byte = 50; // PAL; use 60 for NTSC
+	
+// Position of scroller
+	const ypos : byte = 24;
+// Position of scroller raster line
+	const yposRaster:byte=$F1;
+
+	ptr : ^byte;
+
+/*
+  The following method just copes the current contents of textPointer to screenmemory
+*/
+procedure PrintText();
+begin
+	ptr := #Screen::screen0 + ypos*Screen::width;
+	Memory::Copy(textPointer, ptr, Screen::width-1);
+end;
+
+/*
+ 	The following method decreases the scroll value. If the value is zero, then
+ 	the scroll value is reset to 7, the text pointer is increased and a new
+ 	text is printed to the screen. 
+*/
+procedure UpdateScrollAndText();
+begin
+	// Scroll has looped 8 pixels
+	if (scrollVal=0) then 
+	begin
+		// Reset scroll value
+		scrollVal:=7; 
+		// Increase text pointer
+		textPointer+=1;
+		// Reset scroller text if string termination "0" is encountered
+		if (textPointer[39]=0) then textPointer:=#text;
+		// Print new string to the screen
+		PrintText();			
+	end
+	else dec(scrollVal);
+end;
+
+// Digits use screen codes $30-$39; colons remain unchanged.
+procedure DrawClock();
+begin
+	clockScreen[0]:=clockHoursTens+$30;
+	clockScreen[1]:=clockHoursOnes+$30;
+	clockScreen[3]:=clockMinutesTens+$30;
+	clockScreen[4]:=clockMinutesOnes+$30;
+	clockScreen[6]:=clockSecondsTens+$30;
+	clockScreen[7]:=clockSecondsOnes+$30;
+end;
+
+// Advance one second, carrying each digit when it reaches its limit.
+procedure AdvanceClock();
+begin
+	inc(clockSecondsOnes);
+	if (clockSecondsOnes<>10) then return;
+	clockSecondsOnes:=0;
+	inc(clockSecondsTens);
+	if (clockSecondsTens<>6) then return;
+	clockSecondsTens:=0;
+	inc(clockMinutesOnes);
+	if (clockMinutesOnes<>10) then return;
+	clockMinutesOnes:=0;
+	inc(clockMinutesTens);
+	if (clockMinutesTens<>6) then return;
+	clockMinutesTens:=0;
+	inc(clockHoursOnes);
+	if (clockHoursTens=2 and clockHoursOnes=4) then
+	begin
+		clockHoursTens:=0;
+		clockHoursOnes:=0;
+		return;
+	end;
+	if (clockHoursOnes<>10) then return;
+	clockHoursOnes:=0;
+	inc(clockHoursTens);
+end;
+
+// Count one frame per Top interrupt.
+procedure UpdateClock();
+begin
+	inc(clockFrames);
+	if (clockFrames<>framesPerSecond) then return;
+	clockFrames:=0;
+	AdvanceClock();
+	DrawClock();
+end;
+
+
+// Forward declare "Bottom"
+
+interrupt Bottom();
+
+
+interrupt Top();
+begin
+	StartIRQ(kernal);
+	Screen::border:=black;
+	Screen::background:=black;
+	Screen::Scrollx(0); // make sure that everythingin the "TOP" layer doesn't scroll
+	RasterIRQ(Bottom(),yposRaster,kernal); // bottom os referenced here, so it needs to be forward declared
+	// Update text and etc from the "Top" layer
+	UpdateScrollAndText();		
+	UpdateClock();
+	CloseIRQ();
+end;
+
+
+
+interrupt Bottom();
+begin
+	StartIRQ(kernal);
+	// Wait(3) makes sure that we set the background color when the raster is outside the screen,
+	// removing any artifacts
+	wait(3);
+	Screen::border:=black;
+	Screen::background:=blue;
+	// Scroll here!
+	Screen::Scrollx(scrollVal);
+	
+	RasterIRQ(Top(),$00,kernal);
+	CloseIRQ();
+end;
+/*
+	Initializes the screen etc
+*/
+procedure InitScreen();
+begin
+	// Clear screen with spaces
+	Screen::Clear(#Screen::screen0, key_space);
+	// Fill the upper screen color ram with black
+	Memory::Fill(#Screen::color, white, 0);
+	// Fill the scroll area with light red
+	Memory::Fill(#Screen::color + ypos*Screen::width,yellow,0);
+	
+	// Print some static text
+	Screen::PrintString("THIS TEXT IS STATIONARY", 8,2,#Screen::Screen0);
+	// Leave room for the enlarged side border used by smooth scrolling.
+	clockScreen:=#Screen::screen0 + 31;
+	Screen::PrintString("00:00:00", 31,0,#Screen::Screen0);
+	DrawClock();
+	
+	// Removes the 0th and 39th column on the screen, enabling the "smooth" transition at 
+	// the edges. 
+	Screen::HideBorders();
+end;
 
 begin
+	InitScreen();
+	// Let the text pointer point to the actual text
+	textPointer:=#text;
+	// Start the raster chain!
+	StartRasterChain(Top(), 0,kernal);
 	Loop(); 
 end.
