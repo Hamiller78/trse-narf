@@ -1,0 +1,72 @@
+unit Clock;
+@use "screen/screen"
+var
+	clockFrames : byte=0;
+	// Starting time: 14:53:33
+	clockHoursTens : byte=1;
+	clockHoursOnes : byte=4;
+	clockMinutesTens : byte=5;
+	clockMinutesOnes : byte=3;
+	clockSecondsTens : byte=3;
+	clockSecondsOnes : byte=3;
+	clockScreen : ^byte;
+	const framesPerSecond : byte = 50; // PAL; use 60 for NTSC
+
+// Digits use screen codes $30-$39; colons remain unchanged.
+procedure DrawClock();
+begin
+	clockScreen[0]:=clockHoursTens+$30;
+	clockScreen[1]:=clockHoursOnes+$30;
+	clockScreen[3]:=clockMinutesTens+$30;
+	clockScreen[4]:=clockMinutesOnes+$30;
+	clockScreen[6]:=clockSecondsTens+$30;
+	clockScreen[7]:=clockSecondsOnes+$30;
+end;
+
+// Advance one second, carrying each digit when it reaches its limit.
+procedure AdvanceClock();
+begin
+	inc(clockSecondsOnes);
+	if (clockSecondsOnes<>10) then return;
+	clockSecondsOnes:=0;
+	inc(clockSecondsTens);
+	if (clockSecondsTens<>6) then return;
+	clockSecondsTens:=0;
+	inc(clockMinutesOnes);
+	if (clockMinutesOnes<>10) then return;
+	clockMinutesOnes:=0;
+	inc(clockMinutesTens);
+	if (clockMinutesTens<>6) then return;
+	clockMinutesTens:=0;
+	inc(clockHoursOnes);
+	if (clockHoursTens=2 and clockHoursOnes=4) then
+	begin
+		clockHoursTens:=0;
+		clockHoursOnes:=0;
+		return;
+	end;
+	if (clockHoursOnes<>10) then return;
+	clockHoursOnes:=0;
+	inc(clockHoursTens);
+end;
+
+// Count one frame per Top interrupt.
+procedure UpdateClock();
+begin
+	inc(clockFrames);
+	if (clockFrames<>framesPerSecond) then return;
+	clockFrames:=0;
+	AdvanceClock();
+	DrawClock();
+end;
+
+
+procedure Init();
+begin
+	// Keep the clock inside the enlarged side borders.
+	clockScreen:=#Screen::screen0 + 31;
+	Screen::PrintString("00:00:00", 31,0,#Screen::Screen0);
+	DrawClock();
+end;
+
+end.
