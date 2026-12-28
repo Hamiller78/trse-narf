@@ -1,9 +1,9 @@
-# Generated output from the current TRSE program
-/main.asm
-/main.prg
-/main.sym
-/main.lbl
-/main.map
+# Generated output from TRSE programs
+*.asm
+*.prg
+*.sym
+*.lbl
+*.map
 
 # Editor and operating system temporary files
 *~
