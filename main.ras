@@ -53,6 +53,8 @@ begin
 	// Fill the upper screen color ram with black
 	Memory::Fill(#Screen::color, white, 0);
 	Ticker::Init();
+	// Fill the second text row with equals signs.
+	Memory::Fill(#Screen::screen0 + Screen::width, key_equals, Screen::width);
 	
 	// Print some static text
 	Screen::PrintString("THIS TEXT IS STATIONARY", 8,2,#Screen::Screen0);
