@@ -5,9 +5,23 @@ program TRSENARF;
 @use "ticker"
 var
 	const kernal : byte = 1;
+	demoText : cstring = "THE NEWS TICKER HAS A NEW MESSAGE   ";
+	demoFrames : byte=0;
+	demoSeconds : byte=0;
 	
 // Position of scroller raster line
 	const yposRaster:byte=$F1;
+
+// Queue a replacement message once, after approximately ten seconds.
+procedure UpdateTickerDemo();
+begin
+	if (demoSeconds=10) then return;
+	inc(demoFrames);
+	if (demoFrames<>Clock::framesPerSecond) then return;
+	demoFrames:=0;
+	inc(demoSeconds);
+	if (demoSeconds=10) then Ticker::SetText(#demoText);
+end;
 
 // Forward declare "Bottom"
 
@@ -24,6 +38,7 @@ begin
 	// Update text and etc from the "Top" layer
 	Ticker::UpdateScrollAndText();
 	Clock::UpdateClock();
+	UpdateTickerDemo();
 	CloseIRQ();
 end;
 

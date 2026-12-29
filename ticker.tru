@@ -4,17 +4,48 @@ unit Ticker;
 var
 	scrollVal : byte=0;
 	textPointer : ^byte;
-	text : cstring = ("                                        ",
-					"THIS IS A SAMPLE SCROLLER TEXT",
-					"                                        ");
+	currentText : ^byte;
+	pendingText : ^byte;
+	newText : ^byte;
+	hasPendingText : byte=0;
+	text : cstring = "THIS IS A SAMPLE SCROLLER TEXT   ";
 	const ypos : byte = 24;
 	ptr : ^byte;
 
-// Copy the current text window to the ticker row.
-procedure PrintText();
+// Queue a nonempty, zero-terminated string in C64 screen codes.
+// Keep its memory valid and unchanged while the ticker uses it.
+// A newer request replaces any earlier pending request.
+procedure SetText(newText : global pointer);
 begin
-	ptr := #Screen::screen0 + ypos*Screen::width;
-	Memory::Copy(textPointer, ptr, Screen::width-1);
+	if (newText[0]=0) then return;
+	// Publish the two-byte pointer atomically against the raster interrupt.
+	asm("
+	dc.b $08  ; PHP: save processor status
+	sei
+	");
+	pendingText:=newText;
+	hasPendingText:=1;
+	asm("
+	dc.b $28  ; PLP: restore processor status
+	");
+end;
+
+// Shift the visible row left and append the next character.
+procedure AdvanceCharacter();
+begin
+	if (textPointer[0]=0) then
+	begin
+		if (hasPendingText<>0) then
+		begin
+			currentText:=pendingText;
+			hasPendingText:=0;
+		end;
+		textPointer:=currentText;
+	end;
+	Memory::Copy(#Screen::screen0 + ypos*Screen::width + 1,
+		#Screen::screen0 + ypos*Screen::width, Screen::width-1);
+	ptr[Screen::width-1]:=textPointer[0];
+	textPointer+=1;
 end;
 
 // Advance one pixel, moving the text window after every eight pixels.
@@ -23,9 +54,7 @@ begin
 	if (scrollVal=0) then
 	begin
 		scrollVal:=7;
-		textPointer+=1;
-		if (textPointer[39]=0) then textPointer:=#text;
-		PrintText();
+		AdvanceCharacter();
 	end
 	else dec(scrollVal);
 end;
@@ -33,7 +62,10 @@ end;
 procedure Init();
 begin
 	Memory::Fill(#Screen::color + ypos*Screen::width,yellow,0);
+	ptr:=#Screen::screen0 + ypos*Screen::width;
+	currentText:=#text;
 	textPointer:=#text;
+	hasPendingText:=0;
 end;
 
 end.
