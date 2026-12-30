@@ -1,0 +1,193 @@
+unit MessageArea;
+@use "screen/screen"
+@use "clock"
+var
+	// Rows are zero-based: 2..23 are human-readable rows 3..24.
+	const firstRow : byte = 2;
+	const rowCount : byte = 22;
+	const textWidth : byte = 38;
+	const capacity : byte = 8;
+
+	// Queue arguments. TRSE's global parameters need matching variables.
+	messageAddress : integer;
+	startAfter : byte;
+	typingDelay : byte;
+	messageColor : byte;
+	// 0 = success, 1 = queue full, 2 = empty or too long.
+	queueResult : byte;
+
+	state : array[8] of byte; // 0 free, 1 waiting, 2 typing
+	messagePtr : array[8] of integer;
+	secondsLeft : array[8] of byte;
+	subFrames : array[8] of byte;
+	interval : array[8] of byte;
+	charFrames : array[8] of byte;
+	colors : array[8] of byte;
+	linesNeeded : array[8] of byte;
+	rows : array[8] of byte;
+	columns : array[8] of byte;
+	usedRows : byte=0;
+	index, other, scanColumn, scanLines, symbol : byte;
+
+// The foreground owns Screen::p1 after screen initialization. The raster
+// handlers do not use it, so it remains safe while they interrupt this unit.
+
+// Insert a screen-code cstring. startAfter is seconds from insertion;
+// typingDelay is frames per character (0 means one frame). The string must
+// remain unchanged in memory until the message has finished typing.
+procedure Queue(messageAddress : global integer; startAfter, typingDelay, messageColor : global byte);
+begin
+	queueResult:=2;
+	Screen::p1:=messageAddress;
+	if (Screen::p1[0]=0) then return;
+	scanLines:=1;
+	scanColumn:=0;
+	while (Screen::p1[0]<>0) do
+	begin
+		if (scanColumn=textWidth) then
+		begin
+			scanColumn:=0;
+			inc(scanLines);
+			if (scanLines>rowCount) then return;
+		end;
+		inc(scanColumn);
+		Screen::p1+=1;
+	end;
+	queueResult:=1;
+	for index:=0 to capacity do
+	begin
+		if (state[index]=0) then
+		begin
+			messagePtr[index]:=messageAddress;
+			secondsLeft[index]:=startAfter;
+			subFrames[index]:=Clock::framesPerSecond;
+			interval[index]:=typingDelay;
+			charFrames[index]:=0;
+			colors[index]:=messageColor;
+			linesNeeded[index]:=scanLines;
+			state[index]:=1;
+			queueResult:=0;
+			return;
+		end;
+	end;
+end;
+
+// Scroll the 22-row area up one character row, including its color RAM.
+// The source is always above the destination, so forward copying is safe.
+procedure ScrollUp();
+begin
+	asm("
+	ldx #0
+messagearea_scroll_pages:
+	lda $0478,x
+	sta $0450,x
+	lda $0578,x
+	sta $0550,x
+	lda $0678,x
+	sta $0650,x
+	lda $d878,x
+	sta $d850,x
+	lda $d978,x
+	sta $d950,x
+	lda $da78,x
+	sta $da50,x
+	inx
+	bne messagearea_scroll_pages
+	ldx #0
+messagearea_scroll_tail:
+	lda $0778,x
+	sta $0750,x
+	lda $db78,x
+	sta $db50,x
+	inx
+	cpx #72
+	bne messagearea_scroll_tail
+	ldx #0
+	lda #$20
+messagearea_clear_bottom:
+	sta $0798,x
+	inx
+	cpx #40
+	bne messagearea_clear_bottom
+	");
+	// Active cursors move with their reserved blocks. Negative rows are
+	// represented by 255, 254, ...; 128 means too far above to return.
+	for other:=0 to capacity do
+		if (state[other]=2 and rows[other]<>128) then dec(rows[other]);
+	dec(usedRows);
+end;
+
+procedure StartMessage();
+begin
+	while (usedRows + linesNeeded[index]>rowCount) do ScrollUp();
+	rows[index]:=usedRows;
+	columns[index]:=0;
+	usedRows:=usedRows+linesNeeded[index];
+	state[index]:=2;
+end;
+
+procedure TypeCharacter();
+begin
+	Screen::p1:=messagePtr[index];
+	symbol:=Screen::p1[0];
+	if (symbol=0) then
+	begin
+		state[index]:=0;
+		return;
+	end;
+	// Columns 0 and 39 are covered by the enlarged side borders.
+	if (rows[index]<rowCount) then
+	begin
+		Screen::p1:=#Screen::screen0 + Screen::tab40[firstRow + rows[index]] + 1 + columns[index];
+		Screen::p1[0]:=symbol;
+		Screen::p1:=#Screen::color + Screen::tab40[firstRow + rows[index]] + 1 + columns[index];
+		Screen::p1[0]:=colors[index];
+	end;
+	messagePtr[index]+=1;
+	inc(columns[index]);
+	if (columns[index]=textWidth) then
+	begin
+		columns[index]:=0;
+		if (rows[index]<>128) then inc(rows[index]);
+	end;
+	Screen::p1:=messagePtr[index];
+	if (Screen::p1[0]=0) then state[index]:=0;
+end;
+
+// Call once for each elapsed video frame from the foreground main loop.
+procedure Update();
+begin
+	for index:=0 to capacity do
+	begin
+		if (state[index]=1) then
+		begin
+			if (secondsLeft[index]<>0) then
+			begin
+				dec(subFrames[index]);
+				if (subFrames[index]=0) then
+				begin
+					subFrames[index]:=Clock::framesPerSecond;
+					dec(secondsLeft[index]);
+				end;
+			end;
+			if (secondsLeft[index]=0) then StartMessage();
+		end;
+		if (state[index]=2) then
+		begin
+			if (charFrames[index]<>0) then dec(charFrames[index]);
+			if (charFrames[index]=0) then
+			begin
+				TypeCharacter();
+				charFrames[index]:=interval[index];
+			end;
+		end;
+	end;
+end;
+
+procedure Init();
+begin
+	usedRows:=0;
+	for index:=0 to capacity do state[index]:=0;
+end;
+
+end.

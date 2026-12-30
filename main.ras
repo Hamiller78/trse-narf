@@ -3,11 +3,27 @@ program TRSENARF;
 @use "system/memory"
 @use "clock"
 @use "ticker"
+@use "messagearea"
 var
 	const kernal : byte = 1;
 	demoText : cstring = "WARNING: NUCLEAR ATTACK IMMINENT - SEEK SHELTER IMMEDIATELY - ";
 	demoFrames : byte=0;
 	demoSeconds : byte=0;
+	frameCount : byte=0;
+	processedFrame : byte=0;
+	messageOne : cstring = "MR PRESIDENT, WE HAVE AN URGENT MESSAGE FROM NORAD.";
+	messageTwo : cstring = "UNCONFIRMED REPORTS OF UNUSUAL MILITARY ACTIVITY.";
+	messageThree : cstring = "ADVISERS ARE ASSEMBLING IN THE SITUATION ROOM.";
+	messageFour : cstring = ("NORAD: EARLY WARNING RADAR HAS DETECTED MULTIPLE UNKNOWN OBJECTS. ",
+		"TRACKING STATIONS ARE CHECKING THE DATA AND ATTEMPTING TO CONFIRM THEIR ORIGIN.");
+	messageFive : cstring = ("DEFENSE SECRETARY: WE HAVE NOT YET CONFIRMED A LAUNCH. ",
+		"OUR FORCES ARE BEING PLACED ON ALERT WHILE THE REPORTS ARE VERIFIED.");
+	messageSix : cstring = ("STATE DEPARTMENT: THE HOTLINE IS OPEN. WE ARE SEEKING AN IMMEDIATE ",
+		"EXPLANATION AND ASKING ALL PARTIES TO AVOID ANY ACTION THAT COULD ESCALATE THE SITUATION.");
+	messageSeven : cstring = ("NORAD: SATELLITE DATA IS ARRIVING NOW. THE INITIAL RADAR CONTACTS ARE ",
+		"STILL BEING TRACKED. A FURTHER ASSESSMENT WILL FOLLOW AS SOON AS POSSIBLE.");
+	messageEight : cstring = ("CHIEF OF STAFF: THE CABINET IS READY. CIVIL DEFENSE OFFICIALS ARE ",
+		"STANDING BY FOR YOUR INSTRUCTIONS. THE COUNTRY IS WAITING FOR A DECISION.");
 	
 // Position of scroller raster line
 	const yposRaster:byte=$F1;
@@ -35,6 +51,7 @@ begin
 	Screen::background:=black;
 	Screen::Scrollx(0); // make sure that everythingin the "TOP" layer doesn't scroll
 	RasterIRQ(Bottom(),yposRaster,kernal); // bottom os referenced here, so it needs to be forward declared
+	inc(frameCount);
 	// Update text and etc from the "Top" layer
 	Ticker::UpdateScrollAndText();
 	Clock::UpdateClock();
@@ -71,8 +88,16 @@ begin
 	// Fill the second text row with equals signs.
 	Memory::Fill(#Screen::screen0 + Screen::width, key_equals, Screen::width);
 	
-	// Print some static text
-	Screen::PrintString("THIS TEXT IS STATIONARY", 8,2,#Screen::Screen0);
+	MessageArea::Init();
+	// Each delay is measured in frames; the start times are in seconds.
+	MessageArea::Queue(#messageOne, 1, 3, white);
+	MessageArea::Queue(#messageTwo, 3, 5, yellow);
+	MessageArea::Queue(#messageThree, 5, 2, light_red);
+	MessageArea::Queue(#messageFour, 7, 2, white);
+	MessageArea::Queue(#messageFive, 9, 3, yellow);
+	MessageArea::Queue(#messageSix, 11, 2, light_blue);
+	MessageArea::Queue(#messageSeven, 13, 2, white);
+	MessageArea::Queue(#messageEight, 15, 2, light_red);
 	Clock::Init();
 	
 	// Removes the 0th and 39th column on the screen, enabling the "smooth" transition at 
@@ -84,5 +109,13 @@ begin
 	InitScreen();
 	// Start the raster chain!
 	StartRasterChain(Top(), 0,kernal);
-	Loop(); 
+	// The interrupt only counts frames; text work runs in the foreground.
+	while (true) do
+	begin
+		if (processedFrame<>frameCount) then
+		begin
+			inc(processedFrame);
+			MessageArea::Update();
+		end;
+	end;
 end.
