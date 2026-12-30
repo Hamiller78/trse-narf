@@ -5,7 +5,7 @@ program TRSENARF;
 @use "ticker"
 var
 	const kernal : byte = 1;
-	demoText : cstring = "THE NEWS TICKER HAS A NEW MESSAGE   ";
+	demoText : cstring = "WARNING: NUCLEAR ATTACK IMMINENT - SEEK SHELTER IMMEDIATELY - ";
 	demoFrames : byte=0;
 	demoSeconds : byte=0;
 	

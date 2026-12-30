@@ -40,5 +40,5 @@ use_python = 0
 image_editor_loc = 0
 remove_unused_symbols = 1
 ignore_initial_jump = 0
-current_file = main.ras
+current_file = clock.tru
 output_type = prg

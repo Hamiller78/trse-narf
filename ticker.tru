@@ -8,7 +8,11 @@ var
 	pendingText : ^byte;
 	newText : ^byte;
 	hasPendingText : byte=0;
-	text : cstring = "THIS IS A SAMPLE SCROLLER TEXT   ";
+	text : cstring = ("PRESIDENT REAGAN CONTINUES ASIA TOUR - ",
+		"LIONEL RICHIE'S 'ALL NIGHT LONG' TOPS THE U.S. SINGLES CHART - ",
+		"FIGHTING CONTINUES BETWEEN RIVAL PLO FACTIONS IN LEBANON - ",
+		"TONIGHT: MAGNUM P.I. ON CBS - ",
+		"THE WEATHER: PARTLY CLOUDY WITH A HIGH OF 75 - ");
 	const ypos : byte = 24;
 	ptr : ^byte;
 
